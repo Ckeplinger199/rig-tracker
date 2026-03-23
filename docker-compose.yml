@@ -1,0 +1,113 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-rigpulse}
+      POSTGRES_USER: ${POSTGRES_USER:-rigpulse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rigpulse} -d ${POSTGRES_DB:-rigpulse}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    command: ["npm", "run", "start:api", "-w", "apps/server"]
+    environment:
+      API_PORT: 4000
+      DATABASE_URL: ${DATABASE_URL:-postgresql://rigpulse:change-me@postgres:5432/rigpulse}
+      DEFAULT_WORKSPACE_ID: ${DEFAULT_WORKSPACE_ID:-default}
+      DEV_AUTH_BYPASS_EMAIL: ${DEV_AUTH_BYPASS_EMAIL:-dev@rigpulse.local}
+      WORKSPACE_ACTIVE_JOB_LIMIT: ${WORKSPACE_ACTIVE_JOB_LIMIT:-2}
+      USER_ACTIVE_JOB_LIMIT: ${USER_ACTIVE_JOB_LIMIT:-1}
+      STANDARD_DAILY_JOB_LIMIT: ${STANDARD_DAILY_JOB_LIMIT:-25}
+      DEEP_DAILY_JOB_LIMIT: ${DEEP_DAILY_JOB_LIMIT:-5}
+      SEARCH_CACHE_TTL_HOURS: ${SEARCH_CACHE_TTL_HOURS:-24}
+      RESEARCH_JOB_MAX_ATTEMPTS: ${RESEARCH_JOB_MAX_ATTEMPTS:-2}
+      RESEARCH_RETRY_DELAY_SECONDS: ${RESEARCH_RETRY_DELAY_SECONDS:-30}
+      RESEARCH_JOB_STALE_MINUTES: ${RESEARCH_JOB_STALE_MINUTES:-15}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_STANDARD_MODEL: ${OPENAI_STANDARD_MODEL:-gpt-4o-mini}
+      OPENAI_DEEP_MODEL: ${OPENAI_DEEP_MODEL:-gpt-4o}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      TAVILY_STANDARD_RESULTS: ${TAVILY_STANDARD_RESULTS:-5}
+      TAVILY_DEEP_RESULTS: ${TAVILY_DEEP_RESULTS:-8}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    command: ["npm", "run", "start:worker", "-w", "apps/server"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://rigpulse:change-me@postgres:5432/rigpulse}
+      DEFAULT_WORKSPACE_ID: ${DEFAULT_WORKSPACE_ID:-default}
+      DEV_AUTH_BYPASS_EMAIL: ${DEV_AUTH_BYPASS_EMAIL:-dev@rigpulse.local}
+      WORKER_POLL_INTERVAL_MS: ${WORKER_POLL_INTERVAL_MS:-5000}
+      WORKSPACE_ACTIVE_JOB_LIMIT: ${WORKSPACE_ACTIVE_JOB_LIMIT:-2}
+      USER_ACTIVE_JOB_LIMIT: ${USER_ACTIVE_JOB_LIMIT:-1}
+      STANDARD_DAILY_JOB_LIMIT: ${STANDARD_DAILY_JOB_LIMIT:-25}
+      DEEP_DAILY_JOB_LIMIT: ${DEEP_DAILY_JOB_LIMIT:-5}
+      SEARCH_CACHE_TTL_HOURS: ${SEARCH_CACHE_TTL_HOURS:-24}
+      RESEARCH_JOB_MAX_ATTEMPTS: ${RESEARCH_JOB_MAX_ATTEMPTS:-2}
+      RESEARCH_RETRY_DELAY_SECONDS: ${RESEARCH_RETRY_DELAY_SECONDS:-30}
+      RESEARCH_JOB_STALE_MINUTES: ${RESEARCH_JOB_STALE_MINUTES:-15}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_STANDARD_MODEL: ${OPENAI_STANDARD_MODEL:-gpt-4o-mini}
+      OPENAI_DEEP_MODEL: ${OPENAI_DEEP_MODEL:-gpt-4o}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      TAVILY_STANDARD_RESULTS: ${TAVILY_STANDARD_RESULTS:-5}
+      TAVILY_DEEP_RESULTS: ${TAVILY_DEEP_RESULTS:-8}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.1
+    environment:
+      OAUTH2_PROXY_PROVIDER: google
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_REDIRECT_URL: http://${APP_HOST:-localhost}:8080/oauth2/callback
+      OAUTH2_PROXY_COOKIE_SECRET: ${OAUTH2_PROXY_COOKIE_SECRET:-replace-this-cookie-secret}
+      OAUTH2_PROXY_COOKIE_SECURE: "false"
+      OAUTH2_PROXY_COOKIE_SAMESITE: lax
+      OAUTH2_PROXY_EMAIL_DOMAINS: "*"
+      OAUTH2_PROXY_AUTHENTICATED_EMAILS_FILE: /etc/oauth2-proxy/allowed-emails.txt
+      OAUTH2_PROXY_UPSTREAMS: static://202
+      OAUTH2_PROXY_REVERSE_PROXY: "true"
+      OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
+      OAUTH2_PROXY_PASS_ACCESS_TOKEN: "false"
+      OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER: "false"
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+      OAUTH2_PROXY_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      OAUTH2_PROXY_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    volumes:
+      - ./deploy/oauth2-proxy/allowed-emails.txt:/etc/oauth2-proxy/allowed-emails.txt:ro
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      - web
+      - api
+      - oauth2-proxy
+    ports:
+      - "8080:80"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  postgres-data:
