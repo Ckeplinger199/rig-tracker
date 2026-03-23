@@ -24,11 +24,10 @@ export function getConfig(): ServerConfig {
     researchRetryDelaySeconds: asNumber(process.env.RESEARCH_RETRY_DELAY_SECONDS, 30),
     researchJobStaleMinutes: asNumber(process.env.RESEARCH_JOB_STALE_MINUTES, 15),
     openAiApiKey: process.env.OPENAI_API_KEY || "",
-    openAiStandardModel: process.env.OPENAI_STANDARD_MODEL || "gpt-4o-mini",
-    openAiDeepModel: process.env.OPENAI_DEEP_MODEL || "gpt-4o",
+    openAiStandardModel: process.env.OPENAI_STANDARD_MODEL || "gpt-5-mini",
+    openAiDeepModel: process.env.OPENAI_DEEP_MODEL || "gpt-5.4",
     tavilyApiKey: process.env.TAVILY_API_KEY || "",
     tavilyStandardResults: asNumber(process.env.TAVILY_STANDARD_RESULTS, 5),
     tavilyDeepResults: asNumber(process.env.TAVILY_DEEP_RESULTS, 8)
   };
 }
-

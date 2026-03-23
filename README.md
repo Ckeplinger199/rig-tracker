@@ -129,8 +129,8 @@ Live research requires:
 
 Current defaults:
 
-- standard model: `gpt-4o-mini`
-- deep model: `gpt-4o`
+- standard model: `gpt-5-mini`
+- deep model: `gpt-5.4`
 
 ## Main API Surface
 
